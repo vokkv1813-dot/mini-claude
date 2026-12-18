@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Мини-Клод" />
+  <meta name="theme-color" content="#0d0f15" />
+  <title>Мини-Клод v2.0</title>
+  <style>
+    :root {
+      --bg: #0d0f15;
+      --surface: #151923;
+      --surface-2: #1e2331;
+      --border: #2a3042;
+      --text: #f3f5fa;
+      --muted: #8f98af;
+      --accent: #e07a5f;
+      --user-msg: #284b7a;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex; flex-direction: column;
+      height: 100dvh; max-width: 600px; margin: 0 auto;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--bg);
+    }
+
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(13, 15, 21, 0.94); backdrop-filter: blur(12px);
+    }
+    .title { font-size: 16px; font-weight: 700; }
+    .subtitle { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .header-actions { display: flex; gap: 6px; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 15px; display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn.active { border-color: var(--accent); background: rgba(224,122,95,0.2); }
+
+    /* Арена с ботом */
+    .stage {
+      position: relative; height: 72px; flex-shrink: 0;
+      background: linear-gradient(180deg, #131722 0%, #0d0f15 100%);
+      border-bottom: 1px solid var(--border); overflow: hidden;
+    }
+    .stage-floor {
+      position: absolute; bottom: 7px; left: 10px; right: 10px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+    }
+    .bot-runner {
+      position: absolute; bottom: 9px; left: 30px;
+      display: flex; flex-direction: column; align-items: center;
+      cursor: pointer; user-select: none;
+    }
+    .bot-bubble {
+      font-size: 10.5px; background: var(--surface-2); border: 1px solid var(--border);
+      padding: 2px 8px; border-radius: 999px; margin-bottom: 3px;
+      max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .bot-sprite {
+      width: 34px; height: 30px; border-radius: 10px 10px 8px 8px;
+      background: var(--accent); display: flex; align-items: center; justify-content: center; gap: 6px;
+      box-shadow: 0 3px 10px rgba(224,122,95,0.35);
+      animation: bob 0.55s infinite alternate ease-in-out;
+    }
+    .bot-eye { width: 5px; height: 5px; border-radius: 50%; background: #1a1210; }
+    .bot-runner.thinking .bot-sprite { background: var(--warn); animation: pulse 0.35s infinite alternate; }
+    .bot-runner.happy .bot-sprite { background: var(--ok); animation: jump 0.35s ease; }
+    .bot-runner.flip .bot-sprite { transform: scaleX(-1); }
+
+    @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); } }
+    @keyframes jump { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-13px); } }
+
+    /* Вкладки */
+    .tabs {
+      display: flex; gap: 6px; padding: 8px 12px;
+      background: #10131b; border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1; padding: 7px 6px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { background: var(--surface-2); color: var(--text); border-color: var(--accent); }
+
+    .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .view.active { display: flex; }
+
+    /* Чат */
+    .chat {
+      flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .msg {
+      max-width: 86%; padding: 10px 13px; border-radius: 15px;
+      font-size: 14px; line-height: 1.42; white-space: pre-wrap; word-wrap: break-word;
+    }
+    .msg.user { align-self: flex-end; background: var(--user-msg); border-bottom-right-radius: 4px; }
+    .msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg-meta { display: block; font-size: 10px; color: rgba(255,255,255,0.45); margin-top: 5px; text-align: right; }
+
+    /* Однокнопочный пульт */
+    .deck {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      padding: 8px 12px 4px; border-top: 1px solid var(--border); background: #11141d;
+    }
+    .deck-btn {
+      padding: 9px 8px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 600;
+      text-align: left; cursor: pointer;
+    }
+    .deck-btn:active { transform: scale(0.98); border-color: var(--accent); }
+
+    /* Ввод */
+    .composer {
+      display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 10px;
+      background: var(--surface); border-top: 1px solid var(--border);
+    }
+    textarea {
+      flex: 1; resize: none; max-height: 100px; min-height: 40px;
+      padding: 9px 12px; border-radius: 13px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 15px; font-family: inherit; outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .btn-round {
+      width: 42px; height: 42px; border-radius: 13px; border: none; font-size: 18px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    .btn-mic { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-mic.listening { background: #dc2626; color: #fff; animation: pulse 0.5s infinite alternate; }
+    .btn-send { background: var(--accent); color: #fff; font-weight: 700; }
+
+    /* Задачи */
+    .scroll-pane { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .task-add { display: flex; gap: 8px; }
+    .task-add input {
+      flex: 1; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 14px; outline: none;
+    }
+    .btn-sm {
+      padding: 0 14px; border-radius: 11px; border: none;
+      background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+    }
+    .item-card {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border); font-size: 14px;
+    }
+    .item-card.done span { text-decoration: line-through; color: var(--muted); }
+    .item-card span { flex: 1; }
+    .del-btn { background: none; border: none; color: var(--err); font-size: 18px; cursor: pointer; }
+
+    /* Статистика */
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .stat-box {
+      padding: 12px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .stat-val { font-size: 20px; font-weight: 700; color: var(--accent); }
+    .stat-lbl { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .panel {
+      padding: 12px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .panel label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .panel textarea { width: 100%; min-height: 76px; font-size: 13px; }
+    .row-btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .btn-full {
+      flex: 1; min-width: 110px; padding: 10px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-full.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-full.danger { color: var(--err); border-color: rgba(248,113,113,0.35); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div>
+        <div class="title">Мини-Клод v2.0</div>
+        <div class="subtitle"><span class="dot"></span><span id="statusLine">Готов • авто-память 1/4</span></div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="ttsBtn" title="Озвучка">🔇</button>
+      </div>
+    </header>
+
+    <div class="stage" id="stage">
+      <div class="bot-runner" id="botRunner">
+        <div class="bot-bubble" id="botBubble">Салам! Что делаем?</div>
+        <div class="bot-sprite">
+          <div class="bot-eye"></div>
+          <div class="bot-eye"></div>
+        </div>
+      </div>
+      <div class="stage-floor"></div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="chat">💬 Чат</button>
+      <button class="tab-btn" data-tab="tasks">✅ Задачи (<span id="taskBadge">0</span>)</button>
+      <button class="tab-btn" data-tab="stats">📊 Пульт</button>
+    </div>
+
+    <!-- Вкладка ЧАТ -->
+    <section class="view active" id="view-chat">
+      <main class="chat" id="chat"></main>
+
+      <div class="deck">
+        <button class="deck-btn" data-mode="briefing" data-prompt="Дай мою утреннюю сводку на сегодня: свежие новости IT/игр и разбор моих задач.">☀️ Утренняя сводка</button>
+        <button class="deck-btn" data-mode="idea" data-prefill="Разбери идею: ">💡 Разбери идею</button>
+        <button class="deck-btn" data-mode="search" data-prefill="Найди свежие факты: ">🔎 Найди факты</button>
+        <button class="deck-btn" data-mode="task" data-prefill="Запиши задачу: ">📝 Запиши задачу</button>
+      </div>
+
+      <form class="composer" id="form">
+        <button type="button" class="btn-round btn-mic" id="micBtn">🎤</button>
+        <textarea id="input" rows="1" placeholder="Напиши или продиктуй..."></textarea>
+        <button type="submit" class="btn-round btn-send">↑</button>
+      </form>
+    </section>
+
+    <!-- Вкладка ЗАДАЧИ -->
+    <section class="view" id="view-tasks">
+      <div class="scroll-pane">
+        <div class="task-add">
+          <input type="text" id="newTaskInput" placeholder="Новая задача..." />
+          <button class="btn-sm" id="addTaskBtn">+</button>
+        </div>
+        <div id="tasksList"></div>
+      </div>
+    </section>
+
+    <!-- Вкладка ПУЛЬТ / ТЕЛЕМЕТРИЯ / ПАМЯТЬ -->
+    <section class="view" id="view-stats">
+      <div class="scroll-pane">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="statAvgMs">0 мс</div>
+            <div class="stat-lbl">Средний ответ</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="statReqs">0</div>
+            <div class="stat-lbl">Всего запросов</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat429">0</div>
+            <div class="stat-lbl">Ошибок 429</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="statKB">0 КБ</div>
+            <div class="stat-lbl">Вес localStorage</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <label>Твой профиль и стиль ответа (подмешивается в каждый запрос):</label>
+          <textarea id="profileInput"></textarea>
+          <div class="row-btns">
+            <button class="btn-full primary" id="saveProfileBtn">Сохранить профиль</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <label>Сохранённые факты (<span id="factsCount">0</span>) — авто-обновление каждые 4 сообщения:</label>
+          <div id="factsList"></div>
+        </div>
+
+        <div class="panel">
+          <label>Бэкап и синхронизация между устройствами:</label>
+          <div class="row-btns">
+            <button class="btn-full" id="exportBtn">⬇️ Экспорт JSON</button>
+            <button class="btn-full" id="importBtn">⬆️ Импорт JSON</button>
+            <input type="file" id="importFile" accept=".json" style="display:none" />
+          </div>
+          <div class="row-btns">
+            <button class="btn-full danger" id="clearChatBtn">Очистить чат</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const KEY = "mini_claude_v2_state";
+    const DEFAULT_STATE = {
+      history: [],
+      facts: [],
+      tasks: [],
+      profile: "Отвечай коротко, без воды и нотаций. По делу, по-русски. Помогай с IT, проектами и идеями.",
+      tts: false,
+      msgCounter: 0,
+      stats: { reqs: 0, totalMs: 0, err429: 0 }
+    };
+
+    let state = loadState();
+    let pendingMode = "chat";
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          stats: { ...DEFAULT_STATE.stats, ...(parsed.stats || {}) }
+        };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      state.history = state.history.slice(-150);
+      localStorage.setItem(KEY, JSON.stringify(state));
+      renderBadges();
+    }
+
+    function nowTime() {
+      return new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    // Элементы
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("input");
+    const formEl = document.getElementById("form");
+    const micBtn = document.getElementById("micBtn");
+    const ttsBtn = document.getElementById("ttsBtn");
+    const stageEl = document.getElementById("stage");
+    const botRunner = document.getElementById("botRunner");
+    const botBubble = document.getElementById("botBubble");
+    const statusLine = document.getElementById("statusLine");
+
+    // Анимация бегающего бота
+    let botX = 24, botDir = 1, botPaused = false;
+    setInterval(() => {
+      if (botPaused) return;
+      const maxX = Math.max(50, stageEl.clientWidth - 95);
+      botX += botDir * 1.3;
+      if (botX >= maxX) { botX = maxX; botDir = -1; botRunner.classList.add("flip"); }
+      else if (botX <= 14) { botX = 14; botDir = 1; botRunner.classList.remove("flip"); }
+      botRunner.style.left = botX + "px";
+    }, 30);
+
+    function setBot(mood, text) {
+      botRunner.classList.remove("thinking", "happy");
+      if (mood) botRunner.classList.add(mood);
+      if (text) botBubble.textContent = text;
+    }
+
+    botRunner.addEventListener("click", () => {
+      setBot("happy", "Всё под контролем!");
+      setTimeout(() => setBot("", "Слушаю тебя"), 1400);
+    });
+
+    // Вкладки
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("view-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "stats") renderStats();
+        if (btn.dataset.tab === "tasks") renderTasks();
+      });
+    });
+
+    function renderBadges() {
+      const openCount = state.tasks.filter((t) => !t.done).length;
+      document.getElementById("taskBadge").textContent = openCount;
+      ttsBtn.textContent = state.tts ? "🔊" : "🔇";
+      ttsBtn.classList.toggle("active", state.tts);
+      const nextIn = 4 - (state.msgCounter % 4);
+      statusLine.textContent = `Фактов: ${state.facts.length} • авто-память через ${nextIn}`;
+    }
+
+    function renderChat() {
+      chatEl.innerHTML = "";
+      state.history.forEach((m) => {
+        const div = document.createElement("div");
+        div.className = `msg ${m.role}`;
+        div.textContent = m.content;
+        const meta = document.createElement("span");
+        meta.className = "msg-meta";
+        meta.textContent = m.meta || m.ts || "";
+        div.appendChild(meta);
+        chatEl.appendChild(div);
+      });
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function renderTasks() {
+      const box = document.getElementById("tasksList");
+      box.innerHTML = "";
+      if (!state.tasks.length) {
+        box.innerHTML = `<div style="color:var(--muted);font-size:13px;">Задач пока нет. Напиши в чате «запиши задачу ...» или добавь выше.</div>`;
+        return;
+      }
+      state.tasks.forEach((t, i) => {
+        const card = document.createElement("div");
+        card.className = "item-card" + (t.done ? " done" : "");
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = !!t.done;
+        chk.onchange = () => { state.tasks[i].done = chk.checked; saveState(); renderTasks(); };
+        const span = document.createElement("span");
+        span.textContent = t.text;
+        const del = document.createElement("button");
+        del.className = "del-btn";
+        del.textContent = "×";
+        del.onclick = () => { state.tasks.splice(i, 1); saveState(); renderTasks(); };
+        card.append(chk, span, del);
+        box.appendChild(card);
+      });
+    }
+
+    function renderStats() {
+      const avg = state.stats.reqs ? Math.round(state.stats.totalMs / state.stats.reqs) : 0;
+      const kb = (new Blob([localStorage.getItem(KEY) || ""]).size / 1024).toFixed(1);
+      document.getElementById("statAvgMs").textContent = avg + " мс";
+      document.getElementById("statReqs").textContent = state.stats.reqs;
+      document.getElementById("stat429").textContent = state.stats.err429;
+      document.getElementById("statKB").textContent = kb + " КБ";
+      document.getElementById("profileInput").value = state.profile;
+      document.getElementById("factsCount").textContent = state.facts.length;
+
+      const list = document.getElementById("factsList");
+      list.innerHTML = "";
+      if (!state.facts.length) {
+        list.innerHTML = `<div style="color:var(--muted);font-size:13px;">Пока пусто — появятся сами после диалога.</div>`;
+        return;
+      }
+      state.facts.forEach((f, i) => {
+        const card = document.createElement("div");
+        card.className = "item-card";
+        card.style.marginTop = "6px";
+        const span = document.createElement("span");
+        span.textContent = f;
+        span.style.fontSize = "13px";
+        const del = document.createElement("button");
+        del.className = "del-btn";
+        del.textContent = "×";
+        del.onclick = () => { state.facts.splice(i, 1); saveState(); renderStats(); };
+        card.append(span, del);
+        list.appendChild(card);
+      });
+    }
+
+    function speak(text) {
+      if (!state.tts || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, ""));
+      u.lang = "ru-RU";
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    }
+
+    function addMsg(role, content, meta) {
+      state.history.push({ role, content, ts: nowTime(), meta: meta || nowTime() });
+      saveState();
+      renderChat();
+    }
+
+    async function send(rawText, forceMode) {
+      const text = rawText.trim();
+      if (!text) return;
+
+      const mode = forceMode || pendingMode || "chat";
+      pendingMode = "chat";
+
+      // Ручная команда /запомни
+      if (/^\/?запомни\s+/i.test(text)) {
+        const fact = text.replace(/^\/?запомни\s+/i, "").trim();
+        addMsg("user", text);
+        if (fact && !state.facts.includes(fact)) state.facts.push(fact);
+        saveState();
+        inputEl.value = "";
+        addMsg("assistant", `Записал в память: «${fact}»`);
+        setBot("happy", "Запомнил!");
+        return;
+      }
+
+      addMsg("user", text);
+      inputEl.value = "";
+      inputEl.style.height = "auto";
+
+      state.msgCounter += 1;
+      const extractMemory = state.msgCounter % 4 === 0;
+
+      botPaused = true;
+      setBot("thinking", mode === "briefing" ? "Собираю сводку..." : "Думаю и ищу...");
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            history: state.history.slice(-24),
+            facts: state.facts,
+            profile: state.profile,
+            tasks: state.tasks,
+            extractMemory,
+            mode
+          })
+        });
+
+        const data = await res.json();
+        state.stats.reqs += 1;
+        if (data.latencyMs) state.stats.totalMs += data.latencyMs;
+
+        if (!res.ok) {
+          if (res.status === 429 || data.rateLimited) state.stats.err429 += 1;
+          saveState();
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        let badge = `${nowTime()} • ${data.latencyMs || 0} мс`;
+
+        if (Array.isArray(data.newFacts) && data.newFacts.length) {
+          data.newFacts.forEach((f) => {
+            if (!state.facts.includes(f)) state.facts.push(f);
+          });
+          badge += ` • +${data.newFacts.length} факт.`;
+        }
+
+        if (Array.isArray(data.extractedTasks) && data.extractedTasks.length) {
+          data.extractedTasks.forEach((t) => state.tasks.unshift({ text: t, done: false }));
+          badge += ` • +${data.extractedTasks.length} задач.`;
+        }
+
+        let finalReply = data.reply;
+        if (Array.isArray(data.sources) && data.sources.length) {
+          finalReply += "\n\nИсточники:\n" + data.sources.map((s) => `• ${s.title}: ${s.url}`).join("\n");
+        }
+
+        saveState();
+        setBot("happy", data.newFacts?.length ? "Запомнил новое!" : "Готово!");
+        addMsg("assistant", finalReply, badge);
+        speak(data.reply);
+      } catch (e) {
+        setBot("", "Ошибка сети");
+        addMsg("assistant", `Ошибка: ${e.message}`);
+      }
+
+      setTimeout(() => { botPaused = false; setBot("", "Я на связи"); }, 1400);
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      send(inputEl.value);
+    });
+
+    inputEl.addEventListener("input", () => {
+      inputEl.style.height = "auto";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 100) + "px";
+    });
+
+    // Кнопки одноручного пульта
+    document.querySelectorAll(".deck-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.prompt) {
+          send(btn.dataset.prompt, btn.dataset.mode);
+        } else if (btn.dataset.prefill) {
+          pendingMode = btn.dataset.mode || "chat";
+          inputEl.value = btn.dataset.prefill;
+          inputEl.focus();
+        }
+      });
+    });
+
+    // Задачи вручную
+    document.getElementById("addTaskBtn").addEventListener("click", () => {
+      const el = document.getElementById("newTaskInput");
+      const v = el.value.trim();
+      if (!v) return;
+      state.tasks.unshift({ text: v, done: false });
+      el.value = "";
+      saveState();
+      renderTasks();
+    });
+
+    // Профиль и бэкап
+    document.getElementById("saveProfileBtn").addEventListener("click", () => {
+      state.profile = document.getElementById("profileInput").value.trim();
+      saveState();
+      setBot("happy", "Профиль обновлён!");
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "mini-claude-backup.json";
+      a.click();
+    });
+
+    document.getElementById("importBtn").addEventListener("click", () => {
+      document.getElementById("importFile").click();
+    });
+
+    document.getElementById("importFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          state = { ...structuredClone(DEFAULT_STATE), ...parsed };
+          saveState();
+          renderChat();
+          renderStats();
+          renderTasks();
+          setBot("happy", "Бэкап загружен!");
+        } catch {
+          alert("Неверный JSON-файл");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("clearChatBtn").addEventListener("click", () => {
+      state.history = [];
+      saveState();
+      renderChat();
+    });
+
+    ttsBtn.addEventListener("click", () => {
+      state.tts = !state.tts;
+      saveState();
+    });
+
+    // Голос
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, listening = false;
+    if (SpeechRecognition) {
+      rec = new SpeechRecognition();
+      rec.lang = "ru-RU";
+      rec.onstart = () => { listening = true; micBtn.classList.add("listening"); setBot("thinking", "Слушаю..."); };
+      rec.onresult = (e) => { send(e.results[0][0].transcript); };
+      rec.onend = () => { listening = false; micBtn.classList.remove("listening"); };
+      rec.onerror = () => setBot("", "Жми 🎤 на клавиатуре iPhone");
+    }
+    micBtn.addEventListener("click", () => {
+      if (!rec) { inputEl.focus(); setBot("", "Жми 🎤 на клавиатуре iPhone"); return; }
+      listening ? rec.stop() : rec.start();
+    });
+
+    // Старт
+    renderBadges();
+    renderTasks();
+    if (!state.history.length) {
+      addMsg("assistant", "Салам! Мини-Клод v2.0 запущен.\n\nЖми «Утренняя сводка», диктуй задачи голосом или чекай статистику во вкладке «Пульт».");
+    } else {
+      renderChat();
+    }
+  </script>
+</body>
+</html>
